@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claimscape</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="appbar">
+  <a class="brand" href="#/home" aria-label="Claimscape home">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 24c5-1 6-9 11-9s5 6 9 5 5-6 6-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 29c6-1 8-6 12-6s6 4 10 3 4-2 5-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".55"/><circle cx="14" cy="9" r="3.2" fill="var(--slab)" stroke="currentColor" stroke-width="1.6"/></svg>
+    <span>Claimscape</span>
+  </a>
+  <nav class="appnav" id="appnav" aria-label="Main">
+    <a href="#/home" data-nav="home">Home</a>
+    <a href="#/new" data-nav="new">New case</a>
+    <a href="#/portfolio" data-nav="portfolio">Portfolio</a>
+    <a href="#/deals" data-nav="deals">Licensing</a>
+    <a href="#/team" data-nav="team">Team and settings</a>
+    <a href="#/activity" data-nav="activity">Activity</a>
+  </nav>
+  <div class="appright">
+    <span id="modeBadge" class="badge" hidden></span>
+    <button id="btnBell" class="ghost bell" aria-label="Alerts" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b id="bellN" hidden></b></button>
+    <div id="alertPop" class="pop" hidden></div>
+    <button id="btnUser" class="ghost" hidden></button>
+    <div id="userPop" class="pop" hidden>
+      <p id="userLine" class="note"></p>
+      <button id="btnPw" class="ghost small">Change password</button>
+      <button id="btnLogout" class="ghost small">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<section id="vAuth" class="view authView" hidden>
+  <div class="authCard">
+    <h1 id="authTitle">Sign in</h1>
+    <p id="authLede" class="lede"></p>
+    <form id="authForm">
+      <label id="lName" hidden>Your name <input id="aName" autocomplete="name"></label>
+      <label id="lWs" hidden>Company or team name <input id="aWs" autocomplete="organization"></label>
+      <label>Email <input id="aEmail" type="email" required autocomplete="username"></label>
+      <label>Password <input id="aPw" type="password" required minlength="10" autocomplete="current-password"></label>
+      <button class="primary" id="aGo">Sign in</button>
+      <p id="authMsg" class="err" role="alert"></p>
+    </form>
+  </div>
+</section>
+
+<section id="vHome" class="view band" hidden></section>
+<section id="vNew" class="view band" hidden></section>
+<section id="vPortfolio" class="view band" hidden></section>
+<section id="vDeals" class="view band" hidden></section>
+<section id="vTeam" class="view band" hidden></section>
+<section id="vActivity" class="view band" hidden></section>
+<section id="vReport" class="view report" hidden></section>
+
+<div id="vCase" class="view" hidden>
+<header class="top band casebar">
+  <div class="case">
+    <select id="caseSel" aria-label="Case"></select>
+    <span id="caseTitle" hidden>Loading…</span>
+    <span id="dataBadge" class="badge"></span>
+  </div>
+  <nav class="actions">
+    <select id="stageSel" aria-label="Stage" hidden></select>
+    <span id="saveState" class="note" role="status"></span>
+    <button id="btnUndo" class="ghost" disabled>Undo</button>
+    <button id="btnTools" class="ghost" hidden>Team review</button>
+    <button id="btnReport" class="ghost">Report</button>
+    <button id="btnEdit">Describe invention</button>
+    <button id="btnSearch" class="primary" hidden>Search again</button>
+  </nav>
+</header>
+
+<main>
+  <section class="hero band" id="map">
+    <div class="finding">
+      <h1 id="headline">Mapping the landscape…</h1>
+      <p id="subline" class="lede"></p>
+    </div>
+    <div class="heroGrid">
+      <figure class="terrainBox">
+        <div class="terrainWrap">
+          <canvas id="terrain" aria-label="Map of existing patents around your invention. Higher ground means more prior art."></canvas>
+          <div id="tip" class="tip" hidden></div>
+        </div>
+        <figcaption class="terrainBar">
+          <button id="btnPlay" class="ghost small" aria-label="Play the landscape through time">Play</button>
+          <label class="year"><span>Landscape at end of</span> <output id="yearOut">2026</output>
+            <input type="range" id="year" min="2000" max="2026" step="1" value="2026"></label>
+          <div class="toggles">
+            <label><input type="checkbox" id="tgPlayers"> Owners</label>
+            <label><input type="checkbox" id="tgDead" checked> Expired</label>
+            <label><input type="checkbox" id="tgLabels" checked> Labels</label>
+          </div>
+        </figcaption>
+        <ul class="key" aria-label="Map key">
+          <li><i class="k live"></i>Live patent</li>
+          <li><i class="k pend"></i>Pending application</li>
+          <li><i class="k dead"></i>Expired or lapsed</li>
+          <li id="keyPaper" hidden><i class="k paper"></i>Published paper</li>
+          <li><i class="k you"></i>Your invention</li>
+          <li><i class="k ramp"></i>Crowded ground</li>
+        </ul>
+      </figure>
+      <aside class="verdict" aria-label="Verdict">
+        <div class="slab">
+          <div class="slabNum"><span id="idx">–</span><small>/100</small></div>
+          <div>
+            <strong>Patentability index</strong>
+            <p id="idxWhy"></p>
+          </div>
+        </div>
+        <div id="ownBox" class="ownBox" hidden>
+          <label class="chk"><input type="checkbox" id="tgOwn" checked> <span>Count our own paper as prior art</span></label>
+          <p id="ownWhy" class="note"></p>
+        </div>
+        <dl id="readouts" class="readouts"></dl>
+        <div class="strip">
+          <h3>Novelty by feature</h3>
+          <div id="featStrip"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <nav class="jump band scroll" aria-label="Sections">
+    <a href="#map" data-jump>Map</a><a href="#dna" data-jump>Claim DNA</a><a href="#fto" data-jump>Freedom to operate</a><a href="#horizon" data-jump>Expiry horizon</a><a href="#protect" data-jump>Protect</a><a href="#value" data-jump>Monetise</a><a href="#docket" data-jump>Action docket</a><a href="#sources" data-jump>Sources</a>
+  </nav>
+
+  <section class="band" id="dna">
+    <div class="head">
+      <h2 id="dnaTitle">Claim DNA</h2>
+      <p>Each strand is one of your features. Each bead says how fully a record discloses it. A feature that no record discloses is your novelty; two records that together disclose everything are an inventive-step problem. Click a bead to overrule the score.</p>
+    </div>
+    <div class="dnaKey"><span><i class="bead g2"></i>Disclosed</span><span><i class="bead g1"></i>Similar</span><span><i class="bead g0"></i>Absent</span><span><i class="bead man"></i>Your review</span></div>
+    <div class="scroll"><div id="dnaGrid" class="dnaGrid"></div></div>
+    <p id="dnaNote" class="note"></p>
+  </section>
+
+  <section class="band alt" id="fto">
+    <div class="head">
+      <h2 id="ftoTitle">Freedom to operate</h2>
+      <p>A product infringes a claim only if it has every element of that claim. Each bar below is one claim, cut into its elements; filled segments are elements your product has. One empty segment means no literal infringement. Only live patents in your markets can block you; pending ones are watched.</p>
+    </div>
+    <div id="ftoList" class="ftoList"></div>
+  </section>
+
+  <section class="band" id="horizon">
+    <div class="head">
+      <h2 id="horTitle">Expiry horizon</h2>
+      <p>Each bar runs from today to the end of a patent's 20-year term. Your own term starts on the day you file.</p>
+    </div>
+    <div id="horChart" class="hor"></div>
+  </section>
+
+  <section class="band alt" id="protect">
+    <div class="head">
+      <h2 id="proTitle">Protect it</h2>
+      <p>How well each kind of protection fits this invention, the dated route to file, and a first claim built around what the map shows is new.</p>
+    </div>
+    <div class="proControls">
+      <label>Kind of invention <select id="qType"><option value="product">Product</option><option value="process">Process</option><option value="software">Software</option><option value="composition">Composition</option><option value="design">Design</option></select></label>
+      <label>Can a rival's copy be seen? <select id="qDet"><option value="visible">Yes, from the product</option><option value="partial">Only by teardown</option><option value="hidden">No, it stays inside</option></select></label>
+      <label>Applicant <select id="qEnt"><option value="startup">Startup</option><option value="msme">Small or medium company</option><option value="individual">Individual</option><option value="academic">University or institute</option><option value="large">Large company</option></select></label>
+      <fieldset class="mkts"><legend>Markets</legend><div id="qMkts"></div></fieldset>
+    </div>
+    <div id="graceBox" class="grace" hidden></div>
+    <div class="proGrid">
+      <div>
+        <h3>Fit by instrument</h3>
+        <div id="fitBars" class="fit"></div>
+      </div>
+      <div>
+        <h3>Filing route from today</h3>
+        <div id="metro" class="metro" role="list" aria-label="Filing route by date"></div>
+        <p id="routeCost" class="note"></p>
+      </div>
+    </div>
+    <div class="claimBox">
+      <div class="claimHead"><h3>Draft claim</h3><span><button id="btnAiClaims" class="ghost small" hidden>Draft a full claim set with the local model</button> <button id="btnCopyClaim" class="ghost small">Copy</button></span></div>
+      <pre id="claimText"></pre>
+      <ul id="claimNotes" class="notes"></ul>
+    </div>
+  </section>
+
+  <section class="band" id="value">
+    <div class="head">
+      <h2 id="valTitle">Monetise it</h2>
+      <p>Relief-from-royalty valuation: what licensees would pay to use the invention, discounted to today and weighted by the chance of a grant. Change the inputs to test the case.</p>
+    </div>
+    <div class="valGrid">
+      <form id="valForm" class="valForm" onsubmit="return false">
+        <label>Royalty base, ₹ crore a year <output id="oBase"></output><input type="range" id="vBase" min="50" max="10000" step="50"></label>
+        <label>Growth of the base, % a year <output id="oGrowth"></output><input type="range" id="vGrowth" min="0" max="40" step="1"></label>
+        <label>Royalty rate, % <output id="oRoyalty"></output><input type="range" id="vRoyalty" min="0.5" max="12" step="0.5"></label>
+        <label>Share of the base licensed, % <output id="oShare"></output><input type="range" id="vShare" min="1" max="80" step="1"></label>
+        <label>Discount rate, % <output id="oDiscount"></output><input type="range" id="vDiscount" min="6" max="30" step="1"></label>
+        <label>Years of licensing <output id="oYears"></output><input type="range" id="vYears" min="3" max="19" step="1"></label>
+        <p class="note">Royalty rates often quoted for components run from about 1 to 5% of the component's price; software and medical devices run higher. Use rates from comparable licences where you have them.</p>
+      </form>
+      <div class="valOut">
+        <div class="bigFig"><span id="npv">–</span><small id="npvSub"></small></div>
+        <div id="valBars" class="valBars" aria-label="Royalty by year"></div>
+        <div class="valAxis"><span>Year 1</span><span id="valLast"></span></div>
+      </div>
+    </div>
+    <div class="moneyGrid">
+      <div>
+        <h3>Who is circling your ground</h3>
+        <svg id="orbit" class="orbit" role="img" aria-label="Patent owners placed by how close their filings are to your invention"></svg>
+      </div>
+      <div>
+        <h3>Ways to earn from it</h3>
+        <div id="plays" class="plays"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="docket">
+    <div class="head">
+      <h2>Action docket</h2>
+      <p>Every step from the analysis, dated from today, with indicative costs in rupees.</p>
+    </div>
+    <div class="docketBar"><button id="btnIcs" class="ghost small">Add to calendar (.ics)</button><button id="btnCopyDocket" class="ghost small">Copy as Markdown</button><button id="btnCopyJson" class="ghost small">Copy case as JSON</button><span id="copyMsg" class="note" role="status"></span></div>
+    <div class="scroll"><table class="docket stack"><thead><tr><th>Date</th><th>Action</th><th>Why</th><th>Cost</th></tr></thead><tbody id="docketRows"></tbody></table></div>
+    <p id="docketTotal" class="note"></p>
+  </section>
+
+  <section class="band" id="sources">
+    <div class="head">
+      <h2>Sources and method</h2>
+      <p id="srcLine"></p>
+    </div>
+    <div class="srcGrid">
+      <div>
+        <h3>Bring your own records</h3>
+        <p>Drop a CSV exported from a patent search site (Google Patents, Lens.org, Espacenet, PATENTSCOPE) or a JSON file in Claimscape's format. Imported records are added to the case.</p>
+        <label>Add patents by number <span class="row2"><input id="idsIn" placeholder="US10078495B2, EP2876548B1"><button id="btnIds" class="ghost small">Fetch</button></span></label>
+        <label class="drop" id="drop"><input type="file" id="fileIn" accept=".csv,.json"><span>Choose or drop a file</span></label>
+        <details><summary>Paste JSON instead</summary>
+          <textarea id="pasteIn" rows="6" placeholder='{"patents":[{"id":"…","title":"…","claim":["…"],"filed":"2019-01-01","status":"granted","jur":["IN"]}]}'></textarea>
+          <button id="btnPaste" class="ghost small">Load pasted records</button>
+        </details>
+        <button id="btnSample" class="ghost small">Reload the sample case</button>
+        <p id="importMsg" class="note" role="status"></p>
+      </div>
+      <div>
+        <h3>Search and local review</h3>
+        <div id="liveBox"></div>
+        <label class="chk"><input type="checkbox" id="stealth" checked> Stealth queries: send only a few keywords per feature, never the description</label>
+        <label class="chk">Decoy queries <select id="decoys"><option value="0">None</option><option value="2">2</option><option value="4">4</option></select></label>
+        <button id="btnReview" class="ghost small" hidden>Review top matches with the local model</button>
+        <div id="linkBox" class="links"></div>
+        <h3>What left this machine</h3>
+        <div id="ledger" class="ledger"></div>
+      </div>
+      <div>
+        <h3>How the scores work</h3>
+        <ul class="method">
+          <li>Words are reduced to stems; distinctive words and word pairs count most. A feature or claim element is matched against each record's title, abstract sentences and claim elements.</li>
+          <li>Disclosed means at least half of the feature's weighted content appears in one passage; similar means at least 30%.</li>
+          <li>Patentability index = 45% how little the closest single record covers, 35% how little the best pair covers, 20% features with no close record.</li>
+          <li>Terms are 20 years from filing; fees, extensions and term adjustments are not modelled.</li>
+          <li>The map places records by shared wording; height adds up citations, family size and whether the right is still alive.</li>
+          <li>This is a screening tool. Word matching misses synonyms and over-reads shared jargon, which is why every match can be overruled. Clearance and filing decisions need a registered patent agent or attorney.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<aside id="panel" class="panel" hidden aria-label="Team review">
+  <div class="panelHead"><h2>Team review</h2><button id="btnPanelX" class="ghost small" aria-label="Close">Close</button></div>
+  <div class="panelBody">
+    <label id="revWrap">Reviewer <select id="revSel"></select></label>
+    <h3>Ask about this case</h3>
+    <form id="askForm" class="ask"><input id="askIn" placeholder="For example: what blocks us in Europe?"><button class="ghost small">Ask</button></form>
+    <p id="askNote" class="note" hidden>Questions are answered by your own local model. Set its address in Team and settings; it is not reachable now.</p>
+    <div id="askOut" class="aiOut" hidden></div>
+    <h3>Comments</h3>
+    <div id="cmtList" class="cmts"></div>
+    <form id="cmtForm" class="cmtForm"><textarea id="cmtIn" rows="3" placeholder="Comment on the whole case"></textarea><button class="ghost small">Post</button></form>
+    <h3>Watch for new filings</h3>
+    <div id="watchBox"></div>
+    <h3>History</h3>
+    <div id="histList" class="hist"></div>
+  </div>
+</aside>
+
+<dialog id="dlgForm" class="drawer wide"><form id="genForm" method="dialog"><h2 id="genTitle"></h2><div id="genBody"></div><p id="genMsg" class="err" role="alert"></p><div class="dlgBar"><button value="cancel" class="ghost" formnovalidate>Cancel</button><button id="genDel" value="delete" class="ghost danger" hidden>Delete</button><button value="save" class="primary">Save</button></div></form></dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<dialog id="dlgPatent" class="drawer"><div id="patentBody"></div><form method="dialog"><button class="ghost">Close</button></form></dialog>
+
+<dialog id="dlgEdit" class="drawer wide">
+  <form id="editForm" method="dialog">
+    <h2>Describe your invention</h2>
+    <p class="note">Write features the way a claim would: one per line, each a part or a step. Nothing here leaves the browser unless you run a live search.</p>
+    <label>Title <input id="fTitle" required></label>
+    <label>Summary <textarea id="fSummary" rows="4"></textarea></label>
+    <label>Features, one per line <textarea id="fFeatures" rows="8" required></textarea></label>
+    <div class="row3">
+      <label>Kind <select id="fType"><option value="product">Product</option><option value="process">Process</option><option value="software">Software</option><option value="composition">Composition</option><option value="design">Design</option></select></label>
+      <label>Visible copying <select id="fDet"><option value="visible">Visible</option><option value="partial">Teardown</option><option value="hidden">Hidden</option></select></label>
+      <label>Applicant <select id="fEnt"><option value="startup">Startup</option><option value="msme">Small or medium company</option><option value="individual">Individual</option><option value="academic">University or institute</option><option value="large">Large company</option></select></label>
+    </div>
+    <div class="row3">
+      <label>Launch date <input type="date" id="fLaunch"></label>
+      <label>Protection budget, ₹ <input type="number" id="fBudget" min="0" step="10000"></label>
+      <label>Markets, comma separated <input id="fMarkets" placeholder="IN, EP, US"></label>
+    </div>
+    <div class="dlgBar"><button value="cancel" class="ghost" formnovalidate>Cancel</button><button id="btnSaveInv" value="save" class="primary">Analyse</button></div>
+  </form>
+</dialog>
+
+<script src="sample-case.js"></script>
+<script src="engine.js"></script>
+<script>window.CS_STATIC = true;</script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+<script src="shell.js"></script>
+<script src="report.js"></script>
+</body>
+</html>
