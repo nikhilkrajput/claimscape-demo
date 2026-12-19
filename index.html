@@ -21,6 +21,7 @@
     <a href="#/deals" data-nav="deals">Licensing</a>
     <a href="#/team" data-nav="team">Team and settings</a>
     <a href="#/activity" data-nav="activity">Activity</a>
+    <a href="#/clients" data-nav="clients" hidden>Clients</a>
   </nav>
   <div class="appright">
     <span id="modeBadge" class="badge" hidden></span>
@@ -29,6 +30,7 @@
     <button id="btnUser" class="ghost" hidden></button>
     <div id="userPop" class="pop" hidden>
       <p id="userLine" class="note"></p>
+      <div id="wsList" class="wsList" hidden></div>
       <button id="btnPw" class="ghost small">Change password</button>
       <button id="btnLogout" class="ghost small">Sign out</button>
     </div>
@@ -42,11 +44,13 @@
     <form id="authForm">
       <label id="lName" hidden>Your name <input id="aName" autocomplete="name"></label>
       <label id="lWs" hidden>Company or team name <input id="aWs" autocomplete="organization"></label>
+      <label id="lCode" hidden>Setup code <input id="aCode" autocomplete="off" spellcheck="false"><span class="note">In <code>setup-code.txt</code> in the server's data folder. It stops a stranger from claiming a new server.</span></label>
       <label>Email <input id="aEmail" type="email" required autocomplete="username"></label>
       <label>Password <input id="aPw" type="password" required minlength="10" autocomplete="current-password"></label>
       <button class="primary" id="aGo">Sign in</button>
       <p id="authMsg" class="err" role="alert"></p>
     </form>
+    <p id="authOp" class="note" hidden></p>
   </div>
 </section>
 
@@ -56,6 +60,7 @@
 <section id="vDeals" class="view band" hidden></section>
 <section id="vTeam" class="view band" hidden></section>
 <section id="vActivity" class="view band" hidden></section>
+<section id="vClients" class="view band" hidden></section>
 <section id="vReport" class="view report" hidden></section>
 
 <div id="vCase" class="view" hidden>
@@ -194,7 +199,7 @@
       <p>Relief-from-royalty valuation: what licensees would pay to use the invention, discounted to today and weighted by the chance of a grant. Change the inputs to test the case.</p>
     </div>
     <div class="valGrid">
-      <form id="valForm" class="valForm" onsubmit="return false">
+      <form id="valForm" class="valForm">
         <label>Royalty base, ₹ crore a year <output id="oBase"></output><input type="range" id="vBase" min="50" max="10000" step="50"></label>
         <label>Growth of the base, % a year <output id="oGrowth"></output><input type="range" id="vGrowth" min="0" max="40" step="1"></label>
         <label>Royalty rate, % <output id="oRoyalty"></output><input type="range" id="vRoyalty" min="0.5" max="12" step="0.5"></label>

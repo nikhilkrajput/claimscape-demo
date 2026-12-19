@@ -530,3 +530,14 @@ body.reportOnly{padding:24px}
   .dueRow{grid-template-columns:84px 1fr}
 }
 .filters label.chk{display:inline-flex;justify-content:flex-start;flex:0 0 auto;margin:0}
+
+/* hosting: workspaces, invitations, client list */
+.wsList { display: grid; gap: 4px; margin: 6px 0 8px; }
+.wsList button { justify-content: space-between; text-align: left; }
+.wsList button.on { font-weight: 600; }
+.linkRow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.linkRow input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+tr.muted td { opacity: .55; }
+td.nowrap { white-space: nowrap; }
+#authOp { margin-top: 14px; }
+#lCode .note { display: block; margin-top: 4px; }

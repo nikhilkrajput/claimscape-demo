@@ -503,6 +503,7 @@
     $("valLast").textContent = "Year " + r.yearsN;
     $("valTitle").textContent = `Licensing could be worth about ${crore(r.risked)} today`;
   }
+  $("valForm").addEventListener("submit", e => e.preventDefault());
   $("valForm").addEventListener("input", e => {
     const k = VK.find(k => e.target.id === "v" + k[0].toUpperCase() + k.slice(1));
     if (!k) return;

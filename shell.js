@@ -24,7 +24,7 @@
     document.querySelectorAll(".view").forEach(v => { v.hidden = v.id !== view; });
     document.body.dataset.view = view;
     $("panel").hidden = true;
-    const key = { vHome: "home", vNew: "new", vPortfolio: "portfolio", vDeals: "deals", vTeam: "team", vActivity: "activity" }[view];
+    const key = { vHome: "home", vNew: "new", vPortfolio: "portfolio", vDeals: "deals", vTeam: "team", vActivity: "activity", vClients: "clients" }[view];
     document.querySelectorAll("#appnav a").forEach(a => a.classList.toggle("on", a.dataset.nav === key));
   }
   function analyse(data) {
@@ -136,14 +136,17 @@
     $("modeBadge").title = window.CS_STATIC ? "Demo: your cases stay in this browser. Paper search runs from here; patent search, AI and team work need the Claimscape server." : "No Claimscape server: cases are kept in this browser. Run python -m claimscape for search, the local model and team work.";
     if (signed) {
       $("btnUser").textContent = ME.name;
-      $("userLine").textContent = API.mode === "server" ? `${ME.email} · ${ME.role} in ${ME.workspace}` : "Working in this browser, without a server.";
+      $("userLine").textContent = API.mode === "server" ? `${ME.email} · ${ME.role} in ${ME.workspace}${ME.admin ? " · server administrator" : ""}` : "Working in this browser, without a server.";
       $("btnPw").hidden = $("btnLogout").hidden = API.mode !== "server";
       document.querySelector('#appnav a[data-nav="new"]').hidden = !canEdit();
+      document.querySelector('#appnav a[data-nav="clients"]').hidden = !ME.admin;
+      if (API.mode === "server" && ME.workspaces > 1) workspaceList();
     }
   }
   function route() {
     const h = location.hash.replace(/^#\/?/, "");
     if (/^[a-z]+$/.test(h) && document.getElementById(h) && CUR) return; // in-page jump
+    if (h.startsWith("invite/")) return inviteView(h.slice(7));
     if (API.mode === "server" && !ME) return authView();
     if (ME && ME.must_change) return changePw(true);
     const [a, b, c] = h.split("/");
@@ -153,6 +156,7 @@
     if (a === "deals") return dealsView();
     if (a === "team") return teamView();
     if (a === "activity") return activityView();
+    if (a === "clients" && ME && ME.admin) return clientsView();
     return homeView();
   }
   function go(path) { if (location.hash === "#/" + path) route(); else location.hash = "#/" + path; }
@@ -165,6 +169,10 @@
     $("authLede").textContent = setup ? "Create the owner account for your company. You can add your team afterwards." : "Sign in to your workspace.";
     $("lName").hidden = $("lWs").hidden = !setup;
     $("aName").required = $("aWs").required = setup;
+    $("lCode").hidden = !(setup && ST.setup_code);
+    $("aCode").required = !!(setup && ST.setup_code);
+    $("aEmail").readOnly = false;
+    operatorNote();
     $("aGo").textContent = setup ? "Create account" : "Sign in";
     $("aPw").autocomplete = setup ? "new-password" : "current-password";
     $("authForm").onsubmit = async e => {
@@ -172,13 +180,75 @@
       $("authMsg").textContent = "";
       try {
         const body = { email: $("aEmail").value, password: $("aPw").value };
-        if (setup) Object.assign(body, { name: $("aName").value, workspace: $("aWs").value });
+        if (setup) Object.assign(body, { name: $("aName").value, workspace: $("aWs").value, code: $("aCode").value });
         await API.post(setup ? "/api/setup" : "/api/login", body);
         location.hash = "#/home";
         location.reload();
       } catch (err) { $("authMsg").textContent = err.message; }
     };
   }
+  function operatorNote() {
+    const op = ST.operator || {};
+    $("authOp").hidden = !op.name;
+    $("authOp").textContent = op.name ? `This service is run by ${op.name}${op.contact ? `. Questions about your data: ${op.contact}` : ""}. Each company's cases are kept in its own private workspace.` : "";
+  }
+  async function inviteView(tok) {
+    show("vAuth");
+    $("lWs").hidden = $("lCode").hidden = true;
+    $("aWs").required = $("aCode").required = false;
+    operatorNote();
+    let info;
+    try { info = await API.get(`/api/invite/${encodeURIComponent(tok)}`); }
+    catch (err) {
+      $("authTitle").textContent = "Invitation";
+      $("authLede").textContent = err.message;
+      $("authForm").hidden = true;
+      return;
+    }
+    $("authForm").hidden = false;
+    $("authTitle").textContent = `Join ${info.workspace}`;
+    $("authLede").textContent = info.existing
+      ? `You already have an account as ${info.email}. Enter its password to add this workspace, where you will be ${info.role === "owner" ? "an owner" : `an ${info.role}`}.`
+      : `You are invited as ${info.role === "owner" ? "an owner" : `an ${info.role}`}. Give your name and choose a password of 10 characters or more.`;
+    $("lName").hidden = info.existing;
+    $("aName").required = !info.existing;
+    $("aEmail").value = info.email;
+    $("aEmail").readOnly = true;
+    $("aPw").value = "";
+    $("aPw").autocomplete = info.existing ? "current-password" : "new-password";
+    $("aGo").textContent = info.existing ? "Join the workspace" : "Create account and join";
+    $("authForm").onsubmit = async e => {
+      e.preventDefault();
+      $("authMsg").textContent = "";
+      try {
+        await API.post("/api/invite/accept", { token: tok, name: $("aName").value, password: $("aPw").value });
+        location.hash = "#/home";
+        location.reload();
+      } catch (err) { $("authMsg").textContent = err.message; }
+    };
+  }
+  async function workspaceList() {
+    const list = await API.get("/api/workspaces").catch(() => []);
+    $("wsList").hidden = list.length < 2;
+    $("wsList").innerHTML = `<p class="note">Switch workspace</p>` + list.map(w => `<button class="ghost small${w.name === ME.workspace ? " on" : ""}" data-ws="${w.id}">${esc(w.name)} <span class="note">${esc(w.role)}</span></button>`).join("");
+    $("wsList").querySelectorAll("[data-ws]").forEach(b => b.addEventListener("click", async () => {
+      await API.post("/api/switch", { workspace: +b.dataset.ws });
+      location.hash = "#/home"; location.reload();
+    }));
+  }
+  async function showInvite(url, who) {
+    await formDialog({
+      title: "Send this invitation link", saveLabel: "Done", noCancel: true,
+      fields: [{ type: "html", html: `<p>Send this link to <b>${esc(who)}</b> by email or chat. It works once, only for that email address, for 7 days.</p><div class="linkRow"><input readonly id="invUrl" value="${esc(url)}"><button type="button" class="ghost small" id="invCopy">Copy</button></div>` }],
+      onSave: async () => {}
+    });
+  }
+  document.addEventListener("click", async e => {
+    if (e.target.id !== "invCopy") return;
+    const i = $("invUrl");
+    i.select();
+    try { await navigator.clipboard.writeText(i.value); toast("Link copied."); } catch (err) { document.execCommand("copy"); toast("Link copied."); }
+  });
   $("btnUser").addEventListener("click", e => { e.stopPropagation(); $("userPop").hidden = !$("userPop").hidden; $("alertPop").hidden = true; });
   $("btnLogout").addEventListener("click", async () => { await API.post("/api/logout"); location.hash = ""; location.reload(); });
   $("btnPw").addEventListener("click", () => { $("userPop").hidden = true; changePw(false); });
@@ -796,7 +866,8 @@
     const v = $("vTeam");
     const server = API.mode === "server";
     const owner = ME.role === "owner";
-    const [members, cfg, aiS] = server ? await Promise.all([API.get("/api/team"), API.get("/api/settings"), API.get("/api/ai/status").catch(() => ({ up: false }))]) : [[], {}, { up: false }];
+    const admin = !!ME.admin;
+    const [members, cfg, aiS, invites] = server ? await Promise.all([API.get("/api/team"), admin ? API.get("/api/settings") : {}, API.get("/api/ai/status").catch(() => ({ up: false })), owner ? API.get("/api/team/invites") : []]) : [[], {}, { up: false }, []];
     v.innerHTML = `
       <div class="homeHead"><div><h1>Team and settings</h1><p class="lede">${server ? `Workspace: ${esc(ME.workspace)}` : "This page is running without the server, in this browser only."}</p></div></div>
       ${server ? `
@@ -805,8 +876,11 @@
         ${members.map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${owner && m.id !== ME.id ? `<select data-role="${m.id}">${["owner", "editor", "viewer"].map(r => `<option${r === m.role ? " selected" : ""}>${r}</option>`).join("")}</select>` : esc(m.role)}</td><td>${m.last_login ? ago(m.last_login) : "never"}</td><td>${owner && m.id !== ME.id ? `<button class="ghost small" data-rm="${m.id}">Remove</button>` : ""}</td></tr>`).join("")}
       </tbody></table></div>
       <p class="note">Owners manage people and settings. Editors work on cases, the portfolio and deals. Viewers read and comment.</p>
-      ${owner ? `<button class="ghost" id="tAdd">Add a person</button>` : ""}
-      ${owner ? `
+      ${invites.length ? `<h2>Invitations not yet used</h2><div class="scroll"><table class="tbl"><thead><tr><th>Email</th><th>Role</th><th>Expires</th><th></th></tr></thead><tbody>
+        ${invites.map(i => `<tr><td>${esc(i.email)}</td><td>${esc(i.role)}</td><td>${esc(new Date(i.expires * 1000).toLocaleDateString())}</td><td><button class="ghost small" data-revoke="${i.id}">Withdraw</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${owner ? `<button class="ghost" id="tAdd">Invite a person</button>` : ""}
+      ${owner && !admin ? `<h2>Data sources and AI</h2><p class="note">This server's administrator runs the patent and paper databases and the AI model for every workspace. Ask them if a source you need is missing.</p>` : ""}
+      ${admin ? `
       <h2>Data sources</h2>
       <div class="srcCards">${ST.sources.map(s => `<div class="srcCard"><b>${esc(s.name)}</b> <span class="chip">${s.kind === "paper" ? "papers" : "patents"}</span><p class="note">${esc(s.about)}</p>
         ${s.needs.length ? s.needs.map(k => (cfg._env || []).includes(k) ? `<label>${esc(k.replace(/_/g, " "))} <input type="password" disabled placeholder="Set by the server environment"></label>` : `<label>${esc(k.replace(/_/g, " "))} <input type="password" data-key="${k}" placeholder="${cfg[k] ? "Set; type to replace" : "Not set"}" autocomplete="off"></label>`).join("") : ""}
@@ -821,15 +895,16 @@
       <button class="ghost" id="tReset">Clear this browser's Claimscape data</button>`}`;
     $("tReset")?.addEventListener("click", () => { if (confirm("Delete every case, right and deal stored in this browser? This cannot be undone.")) { API.resetDemo(); location.hash = "#/home"; location.reload(); } });
     $("tAdd")?.addEventListener("click", async () => {
-      let res = null;
+      let res = null, who = "";
       await formDialog({
-        title: "Add a person", saveLabel: "Add",
-        fields: [{ k: "name", label: "Name", required: true }, { k: "email", label: "Email", type: "email", required: true }, { k: "role", label: "Role", type: "select", options: [["editor", "Editor"], ["viewer", "Viewer"], ["owner", "Owner"]] }],
-        onSave: async o => { res = await API.post("/api/team", o); }
+        title: "Invite a person", saveLabel: "Make the link",
+        fields: [{ k: "email", label: "Email", type: "email", required: true }, { k: "role", label: "Role", type: "select", options: [["editor", "Editor"], ["viewer", "Viewer"], ["owner", "Owner"]] }],
+        onSave: async o => { who = o.email; res = await API.post("/api/team", o); }
       });
-      if (res && res.temporary_password) await formDialog({ title: "Share this password once", saveLabel: "Done", fields: [{ type: "html", html: `<p>Give this temporary password to the person by a safe channel. They choose their own when they first sign in.</p><pre class="pw">${esc(res.temporary_password)}</pre>` }], onSave: async () => {} });
+      if (res && res.invite_url) await showInvite(res.invite_url, who);
       teamView();
     });
+    v.querySelectorAll("[data-revoke]").forEach(b => b.addEventListener("click", async () => { await API.del(`/api/team/invites/${b.dataset.revoke}`); teamView(); }));
     v.querySelectorAll("[data-role]").forEach(s => s.addEventListener("change", async () => { await API.patch(`/api/team/${s.dataset.role}`, { role: s.value }); toast("Role changed."); }));
     v.querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", async () => { if (confirm("Remove this person from the workspace?")) { await API.del(`/api/team/${b.dataset.rm}`); teamView(); } }));
     $("sSave")?.addEventListener("click", async () => {
@@ -843,6 +918,49 @@
         toast("Settings saved."); teamView();
       } catch (e) { $("sMsg").textContent = e.message; }
     });
+  }
+
+  // ---------------------------------------------------------------- client workspaces (server administrator)
+  async function clientsView() {
+    show("vClients");
+    const v = $("vClients");
+    const list = await API.get("/api/admin/clients");
+    const host = ST.hosted ? "" : `<div class="hint"><p>This server has no public address set, so invitation links use the address you opened it on. Set <code>public_url</code> (or <code>CLAIMSCAPE_PUBLIC_URL</code>) when it is hosted.</p></div>`;
+    v.innerHTML = `
+      <div class="homeHead"><div><h1>Client workspaces</h1><p class="lede">Each client company gets a private workspace. Its owner invites their own people. Here you see only names and counts, never a client's cases.</p></div>
+        <button class="primary" id="cNew">Add a client</button></div>${host}
+      <div class="scroll"><table class="tbl"><thead><tr><th>Company</th><th>People</th><th>Cases</th><th>Invitations open</th><th>Last active</th><th>Created</th><th></th></tr></thead><tbody>
+      ${list.map(w => `<tr class="${w.disabled ? "muted" : ""}"><td><b>${esc(w.name)}</b>${w.name === ME.workspace ? ` <span class="chip">you are here</span>` : ""}${w.disabled ? ` <span class="chip">disabled</span>` : ""}</td>
+        <td>${w.members}</td><td>${w.cases}</td><td>${w.open_invites}</td><td>${w.last_active ? ago(w.last_active) : "never"}</td><td>${esc(new Date(w.created * 1000).toLocaleDateString())}</td>
+        <td class="nowrap">${w.disabled ? "" : `<button class="ghost small" data-inv="${w.id}" data-name="${esc(w.name)}">Invite</button> `}${w.name === ME.workspace ? "" : `<button class="ghost small" data-dis="${w.id}" data-off="${w.disabled ? 0 : 1}">${w.disabled ? "Enable" : "Disable"}</button>`}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="note">Disabling a workspace signs its people out and blocks it; nothing is deleted. To remove a client's data for good, ask on the server (it is not offered here, so it cannot happen by a slip).</p>`;
+    $("cNew").addEventListener("click", async () => {
+      let res = null, who = "";
+      await formDialog({
+        title: "Add a client company", saveLabel: "Create and make the link",
+        fields: [{ k: "name", label: "Company name", required: true }, { k: "owner_email", label: "Email of the person who will own it", type: "email", required: true }],
+        onSave: async o => { who = o.owner_email; res = await API.post("/api/admin/clients", o); }
+      });
+      if (res) await showInvite(res.invite_url, who);
+      clientsView();
+    });
+    v.querySelectorAll("[data-inv]").forEach(b => b.addEventListener("click", async () => {
+      let res = null, who = "";
+      await formDialog({
+        title: `Invite someone to ${b.dataset.name}`, saveLabel: "Make the link",
+        fields: [{ k: "email", label: "Email", type: "email", required: true }, { k: "role", label: "Role", type: "select", options: [["owner", "Owner"], ["editor", "Editor"], ["viewer", "Viewer"]] }],
+        onSave: async o => { who = o.email; res = await API.post(`/api/admin/clients/${b.dataset.inv}/invite`, o); }
+      });
+      if (res) await showInvite(res.invite_url, who);
+      clientsView();
+    }));
+    v.querySelectorAll("[data-dis]").forEach(b => b.addEventListener("click", async () => {
+      const off = b.dataset.off === "1";
+      if (off && !confirm("Disable this client's workspace? Its people are signed out and cannot sign in until you enable it again. Nothing is deleted.")) return;
+      await API.patch(`/api/admin/clients/${b.dataset.dis}`, { disabled: off });
+      clientsView();
+    }));
   }
 
   // ---------------------------------------------------------------- activity
