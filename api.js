@@ -1,7 +1,8 @@
 /* Claimscape data layer.
    With the server: JSON API with a session cookie.
    Without it (opened as a static page): the same calls are answered from this browser's storage,
-   so the whole app still works for one person; search, watches and the local model need the server. */
+   so the whole app still works for one person. Paper search (OpenAlex, Crossref) runs from the browser;
+   patent search, watches and the local model need the server. */
 (function () {
   "use strict";
   const DKEY = "claimscape.demo.v2";
@@ -36,12 +37,100 @@
   function put(d) { try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) { /* storage full or blocked */ } }
   const ME = { id: 1, name: "You", email: "", role: "owner", workspace: "This browser", must_change: false };
 
+
+  // ---------------- paper search straight from the browser (OpenAlex and Crossref allow it; no keys)
+  const STOPW = new Set(("a an the of to in on for and or with by from at as is are be been being said wherein comprising " +
+    "comprises including configured adapted plurality least one each which that this such first second further means " +
+    "unit device system method apparatus when than more based using use used via into within during before after " +
+    "between its their it has have having can may also other any all so not no only our we your new").split(" "));
+  const DECOYS = ["battery cooling plate", "solar inverter protection", "motor winding temperature", "wireless charging coil",
+    "fuel cell humidifier", "led driver thermal", "power module baseplate", "supercapacitor balancing", "hydraulic pump wear",
+    "seat heater control", "lidar window heating", "drone motor controller", "water filter membrane", "crop moisture sensor",
+    "bearing vibration monitor", "glass coating hardness"];
+  const qwords = t => (String(t || "").toLowerCase().match(/[a-z][a-z0-9\-]+/g) || []).filter(w => !STOPW.has(w) && w.length > 2);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function buildQueries(inv, stealth = true, decoys = 0) {
+    // same rules as claimscape/queries.py
+    const feats = (inv.features || []).filter(f => String(f).trim());
+    if (!stealth) return [inv.title || ""].concat(feats).filter(Boolean);
+    const df = {};
+    feats.forEach(f => new Set(qwords(f)).forEach(w => { df[w] = (df[w] || 0) + 1; }));
+    const qs = [];
+    feats.forEach(f => {
+      const ws = [...new Set(qwords(f))].sort((a, b) => (df[a] - df[b]) || (b.length - a.length)).slice(0, 4);
+      if (ws.length) qs.push(ws.join(" ").replace(/-/g, " "));
+    });
+    const t = qwords(inv.title).slice(0, 4).join(" ");
+    if (t) qs.push(t);
+    return shuffle(qs.concat(shuffle(DECOYS.slice()).slice(0, Math.min(decoys, DECOYS.length))));
+  }
+  const unhtml = h => { const t = document.createElement("textarea"); t.innerHTML = String(h || "").replace(/<[^>]+>/g, " "); return t.value.replace(/\s+/g, " ").trim(); };
+  const normDate = v => { const m = String(v || "").match(/(\d{4})-?(\d{2})-?(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`; const y = String(v || "").match(/\d{4}/); return y ? `${y[0]}-01-01` : ""; };
+  function paper(id, title, authors, venue, date, abstract, cites, url, source) {
+    const abs = unhtml(abstract);
+    return { id, title: unhtml(title), assignee: authors.length ? authors[0] + (authors.length > 1 ? " et al." : "") : (venue || "Unknown authors"),
+      abstract: abs.slice(0, 1500), claim: (window.CS ? CS.splitClaim(abs) : []).slice(0, 6), filed: normDate(date), status: "literature",
+      jur: [], cites: +cites || 0, family: 1, url, source, venue: venue || "" };
+  }
+  const BROWSER = {
+    openalex: { name: "OpenAlex", host: "api.openalex.org", async run(q) {
+      const j = await (await fetch("https://api.openalex.org/works?" + new URLSearchParams({ search: q, "per-page": 25 }))).json();
+      return (j.results || []).map(w => {
+        const pos = []; Object.entries(w.abstract_inverted_index || {}).forEach(([word, idx]) => idx.forEach(i => pos.push([i, word])));
+        const doi = (w.doi || "").replace("https://doi.org/", "");
+        return paper(doi ? "DOI:" + doi : String(w.id || "").split("/").pop(), w.title || "", (w.authorships || []).map(a => (a.author || {}).display_name || ""),
+          ((w.primary_location || {}).source || {}).display_name || "", w.publication_date || w.publication_year, pos.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(" "),
+          w.cited_by_count, w.doi || w.id, "OpenAlex");
+      });
+    } },
+    crossref: { name: "Crossref", host: "api.crossref.org", async run(q) {
+      const j = await (await fetch("https://api.crossref.org/works?" + new URLSearchParams({ "query.bibliographic": q, rows: 15, select: "DOI,title,author,container-title,issued,abstract,is-referenced-by-count,URL" }))).json();
+      return ((j.message || {}).items || []).map(it => {
+        const parts = ((it.issued || {})["date-parts"] || [[]])[0] || [];
+        return paper("DOI:" + (it.DOI || ""), (it.title || [""])[0], (it.author || []).map(a => `${a.given || ""} ${a.family || ""}`.trim()),
+          (it["container-title"] || [""])[0], parts.map((p, i) => i ? String(p).padStart(2, "0") : String(p)).join("-"), it.abstract || "",
+          it["is-referenced-by-count"], it.URL || "", "Crossref");
+      });
+    } }
+  };
+  const BROWSER_SOURCES = [
+    { key: "google_patents", name: "Google Patents", kind: "patent", needs: [], ready: false, why: "needs the Claimscape server", about: "Worldwide patents. Google does not let a web page query it directly." },
+    { key: "lens", name: "Lens.org", kind: "patent", needs: [], ready: false, why: "needs the Claimscape server and a key", about: "Worldwide patents with claims." },
+    { key: "openalex", name: "OpenAlex", kind: "paper", needs: [], ready: true, about: "About 250 million research works with abstracts. Queried straight from this browser; no key." },
+    { key: "crossref", name: "Crossref", kind: "paper", needs: [], ready: true, about: "Journal and conference metadata by DOI. Queried straight from this browser; no key." },
+    { key: "arxiv", name: "arXiv", kind: "paper", needs: [], ready: false, why: "needs the Claimscape server", about: "Preprints. arXiv does not let a web page query it directly." }
+  ];
+  async function browserSearch(d, body) {
+    const inv = body.invention || {}, queries = buildQueries(inv, body.stealth !== false, +body.decoys || 0);
+    const want = (body.sources && body.sources.length ? body.sources : Object.keys(BROWSER)).filter(k => BROWSER[k]);
+    const counts = {}, errors = [], seen = new Set(), recs = [];
+    d.ledger = d.ledger || [];
+    await Promise.all(want.map(async k => {
+      const src = BROWSER[k]; counts[k] = 0;
+      const pause = ms => new Promise(r => setTimeout(r, ms));
+      let failed = 0;
+      for (const q of queries) {
+        d.ledger.unshift({ at: now(), host: src.host, what: src.name + " search", sent: q, name: "You" });
+        let got = null;
+        for (let attempt = 0; attempt < 2 && !got; attempt++) {
+          try { got = await src.run(q); } catch (e) { if (attempt) failed++; else await pause(1500); }
+        }
+        (got || []).forEach(r => { counts[k]++; if (r.id && !seen.has(r.id)) { seen.add(r.id); recs.push(r); } });
+        await pause(300);   // stay polite: these services are free and rate-limited
+      }
+      if (failed) errors.push(`${src.name}: ${failed} of ${queries.length} queries got no answer (the service may be busy; try again later)`);
+    }));
+    d.ledger = d.ledger.slice(0, 300);
+    return { patents: recs, queries, errors, counts };
+  }
+
   async function demo(method, path, body) {
     const d = db(), P = path.split("?")[0].replace(/\/$/, "");
     let m;
     const out = v => { put(d); return JSON.parse(JSON.stringify(v)); };
     const meta = c => { const { data, ...rest } = c; return rest; };
-    if (P === "/api/status") return { server: false, demo: true, setup: false, user: ME, sources: [], links: LINKS, stages: STAGES, llm: null };
+    if (P === "/api/status") return { server: false, demo: true, browserSearch: true, setup: false, user: ME, sources: BROWSER_SOURCES, links: LINKS, stages: STAGES, llm: null };
+    if (P === "/api/search" && method === "POST") return out(await browserSearch(d, body || {}));
     if (P === "/api/cases" && method === "GET") return out(d.cases.map(c => Object.assign(meta(c), { owner_name: "You", open_comments: d.comments.filter(k => k.case_id === c.id && !k.resolved).length })).sort((a, b) => a.archived - b.archived || b.updated - a.updated));
     if (P === "/api/cases" && method === "POST") {
       const c = { id: d.seq++, title: body.title || (body.data && body.data.invention && body.data.invention.title) || "Untitled case", stage: body.stage || "draft", owner_id: 1, reviewer_id: null, version: 1, created: now(), updated: now(), archived: 0, summary: body.summary || {}, docket: body.docket || [], data: body.data || {} };
@@ -85,7 +174,8 @@
     if (P === "/api/alerts/seen") { d.alerts.forEach(a => a.seen = 1); return out({ ok: true }); }
     if (P === "/api/team") return [Object.assign({ last_login: now() }, ME)];
     if (P === "/api/watches") { if (method === "GET") return []; }
-    if (P === "/api/ledger" || P === "/api/audit") return [];
+    if (P === "/api/ledger") return out(d.ledger || []);
+    if (P === "/api/audit") return [];
     if (P === "/api/settings") return {};
     if (P === "/api/ai/status") return { up: false, error: "No server" };
     if (P === "/api/ai/extract") return Object.assign(window.CSRules.extract(body.text || ""), { note: "Read by rules in this browser. Run the server with a local model for a better first draft." });

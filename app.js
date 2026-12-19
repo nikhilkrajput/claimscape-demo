@@ -590,7 +590,7 @@
       ? "Showing a sample case. Its 28 records, owners and numbers are invented to show how the tool works."
       : `Showing ${state.patents.length} records from ${state.sourceLabel || "your import"}.`;
     if (server && server.sources && server.sources.length) {
-      $("liveBox").innerHTML = server.sources.map(s => `<div class="src"><span>${esc(s.name)} <small class="note">${s.kind === "paper" ? "papers" : "patents"}</small></span><b>${s.ready ? "Ready" : s.needs.length ? "Needs a key" : "Off"}</b></div>`).join("") +
+      $("liveBox").innerHTML = server.sources.map(s => `<div class="src"><span>${esc(s.name)} <small class="note">${s.kind === "paper" ? "papers" : "patents"}</small></span><b>${s.ready ? "Ready" : s.why ? "Server only" : s.needs.length ? "Needs a key" : "Off"}</b></div>`).join("") +
         `<div class="src"><span>Local model</span><b>${server.ai ? "Ready" : "Not reachable"}</b></div>`;
       $("btnReview").hidden = !server.ai || !hooks.canEdit;
     } else {
@@ -598,7 +598,7 @@
     }
     const q = encodeURIComponent(CSQuery());
     $("linkBox").innerHTML = (server && server.links || []).map(l => `<a href="${esc(l.url.replace("{q}", q))}" target="_blank" rel="noopener" title="${esc(l.about)}">${esc(l.name)}</a>`).join("");
-    if (server && server.server) api("/api/ledger").then(led => {
+    if (server && (server.server || server.browserSearch)) api("/api/ledger").then(led => {
       $("ledger").innerHTML = led.length ? led.slice(0, 40).map(l => `<div><b>${esc(new Date(l.at * 1000).toLocaleString())}</b> → ${esc(l.host)} · ${esc(l.what)}<br><span class="note">${esc(l.sent)}</span></div>`).join("") : "<div>Nothing yet.</div>";
     }).catch(() => {});
     else $("ledger").innerHTML = "<div>Nothing has left this browser.</div>";

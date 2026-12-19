@@ -120,7 +120,7 @@
     if (API.mode === "server" && ME) {
       try { ST.ai = (await API.get("/api/ai/status")).up; } catch (e) { ST.ai = false; }
     }
-    CaseView.setServer(ST.server ? ST : { links: ST.links });
+    CaseView.setServer(ST.server || ST.browserSearch ? ST : { links: ST.links });
     chrome();
     addEventListener("hashchange", route);
     route();
@@ -133,7 +133,7 @@
     $("btnBell").hidden = !(signed && API.mode === "server");
     $("modeBadge").hidden = API.mode !== "demo";
     $("modeBadge").textContent = "On this browser only";
-    $("modeBadge").title = window.CS_STATIC ? "Demo: everything you enter stays in this browser. Database search, AI and team work need the Claimscape server." : "No Claimscape server: cases are kept in this browser. Run python -m claimscape for search, the local model and team work.";
+    $("modeBadge").title = window.CS_STATIC ? "Demo: your cases stay in this browser. Paper search runs from here; patent search, AI and team work need the Claimscape server." : "No Claimscape server: cases are kept in this browser. Run python -m claimscape for search, the local model and team work.";
     if (signed) {
       $("btnUser").textContent = ME.name;
       $("userLine").textContent = API.mode === "server" ? `${ME.email} · ${ME.role} in ${ME.workspace}` : "Working in this browser, without a server.";
@@ -250,7 +250,7 @@
           <h2>Coming up</h2>
           <div class="due">${due.length ? due.slice(0, 12).map(d => `<a href="${d.href}" class="dueRow${d.at < today ? " late" : ""}"><time>${fmtD(d.at)}</time><b>${esc(d.what)}</b><span>${esc(d.where)}</span></a>`).join("") : `<p class="note">Nothing due in the next three months.</p>`}</div>
           ${API.mode === "server" ? `<p><a class="ghost small btn" href="/api/calendar.ics">Download all deadlines (.ics)</a></p>` : ""}
-          ${API.mode === "demo" ? (window.CS_STATIC ? `<div class="hint"><b>This is a demo.</b> The example case and its records are invented. Anything you enter stays in this browser. Patent and paper search, the AI features, alerts and team accounts come with the Claimscape server.</div>` : `<div class="hint"><b>Working without a server.</b> Cases stay in this browser. Run <code>python -m claimscape</code> for patent and paper search, the local model, alerts and team accounts.</div>`) : ""}
+          ${API.mode === "demo" ? (window.CS_STATIC ? `<div class="hint"><b>This is a demo.</b> The example case and its records are invented. Your cases stay in this browser; paper search sends only a few keywords to OpenAlex and Crossref. Patent search, the AI features, alerts and team accounts come with the Claimscape server.</div>` : `<div class="hint"><b>Working without a server.</b> Cases stay in this browser. Run <code>python -m claimscape</code> for patent and paper search, the local model, alerts and team accounts.</div>`) : ""}
         </aside>
       </div>`;
     const draw = () => {
@@ -429,15 +429,15 @@
     });
   }
   function stepSearch(body) {
-    const srv = API.mode === "server";
+    const srv = API.mode === "server", canSearch = (ST.sources || []).some(s => s.ready);
     const src = ST.sources || [];
     body.innerHTML = `
       <h1>Search for what already exists</h1>
-      <p class="lede">${srv ? "Claimscape searches the databases you tick and reads the closest patents in full. Stealth mode sends only a few keywords per feature, never your description." : "Searching databases needs the Claimscape server. Here you can add records from exported files or patent numbers, or continue and add them later."}</p>
-      ${srv ? `<div class="srcPick">${["patent", "paper"].map(kind => `<fieldset><legend>${kind === "patent" ? "Patent databases" : "Research papers"}</legend>${src.filter(s => s.kind === kind).map(s => `<label class="chk${s.ready ? "" : " off"}" title="${esc(s.about)}"><input type="checkbox" value="${s.key}"${W.sources.includes(s.key) ? " checked" : ""}${s.ready ? "" : " disabled"}> ${esc(s.name)}${s.ready ? "" : ` <small>(needs a key: Team and settings)</small>`}</label>`).join("")}</fieldset>`).join("")}</div>
+      <p class="lede">${srv ? "Claimscape searches the databases you tick and reads the closest patents in full. Stealth mode sends only a few keywords per feature, never your description." : canSearch ? "This page can search research papers directly (OpenAlex and Crossref; only a few keywords per feature are sent). For patents, export results from Google Patents, Lens or Espacenet and import the file here; direct patent search comes with the Claimscape server." : "Searching databases needs the Claimscape server. Here you can add records from exported files, or continue and add them later."}</p>
+      ${canSearch ? `<div class="srcPick">${["patent", "paper"].map(kind => `<fieldset><legend>${kind === "patent" ? "Patent databases" : "Research papers"}</legend>${src.filter(s => s.kind === kind).map(s => `<label class="chk${s.ready ? "" : " off"}" title="${esc(s.about)}"><input type="checkbox" value="${s.key}"${W.sources.includes(s.key) ? " checked" : ""}${s.ready ? "" : " disabled"}> ${esc(s.name)}${s.ready ? "" : ` <small>(${esc(s.why || "needs a key: Team and settings")})</small>`}</label>`).join("")}</fieldset>`).join("")}</div>
       <div class="row3"><label class="chk"><input type="checkbox" id="wStealth"${W.stealth ? " checked" : ""}> Stealth queries</label>
         <label>Decoy queries <select id="wDecoy"><option value="0">None</option><option value="2"${W.decoys === 2 ? " selected" : ""}>2</option><option value="4"${W.decoys === 4 ? " selected" : ""}>4</option></select></label>
-        <label>Patent numbers you already know <input id="wIds" value="${esc(W.ids)}" placeholder="US10078495B2, EP2876548B1"></label></div>
+        ${srv ? `<label>Patent numbers you already know <input id="wIds" value="${esc(W.ids)}" placeholder="US6285999B1, EP1000000B1"></label>` : ""}</div>
       <button class="primary" id="wGo">${W.found ? "Search again" : "Search now"}</button>` : ""}
       <label class="drop small"><input type="file" id="wImp" accept=".csv,.json"><span>Import a CSV or JSON export</span></label>
       <div class="links">${(ST.links || []).map(l => `<a target="_blank" rel="noopener" title="${esc(l.about)}" href="${esc(l.url.replace("{q}", encodeURIComponent(W.inv.title)))}">${esc(l.name)}</a>`).join("")}</div>
@@ -475,7 +475,7 @@
     };
     $("wGo")?.addEventListener("click", async () => {
       W.sources = [...body.querySelectorAll(".srcPick input:checked")].map(x => x.value);
-      W.stealth = $("wStealth").checked; W.decoys = +$("wDecoy").value; W.ids = $("wIds").value;
+      W.stealth = $("wStealth").checked; W.decoys = +$("wDecoy").value; W.ids = $("wIds") ? $("wIds").value : "";
       const b = $("wGo"); b.disabled = true; b.textContent = "Searching… this takes about a minute";
       $("wsMsg").textContent = "Searching " + W.sources.length + " sources and reading the closest patents in full…";
       try {
@@ -809,8 +809,9 @@
       ${owner ? `
       <h2>Data sources</h2>
       <div class="srcCards">${ST.sources.map(s => `<div class="srcCard"><b>${esc(s.name)}</b> <span class="chip">${s.kind === "paper" ? "papers" : "patents"}</span><p class="note">${esc(s.about)}</p>
-        ${s.needs.length ? s.needs.map(k => `<label>${esc(k.replace(/_/g, " "))} <input type="password" data-key="${k}" placeholder="${cfg[k] ? "Set; type to replace" : "Not set"}" autocomplete="off"></label>`).join("") : ""}
+        ${s.needs.length ? s.needs.map(k => (cfg._env || []).includes(k) ? `<label>${esc(k.replace(/_/g, " "))} <input type="password" disabled placeholder="Set by the server environment"></label>` : `<label>${esc(k.replace(/_/g, " "))} <input type="password" data-key="${k}" placeholder="${cfg[k] ? "Set; type to replace" : "Not set"}" autocomplete="off"></label>`).join("") : ""}
         <label class="chk"><input type="checkbox" data-on="${s.key}"${cfg[s.key] !== false ? " checked" : ""}> Use it</label></div>`).join("")}</div>
+      <p class="note">Keys entered here are kept in <code>config.json</code> on the server and never sent to browsers. On a shared or hosted server, set them as environment variables instead (for example <code>CLAIMSCAPE_LENS_TOKEN</code>); those win and cannot be changed from this page.</p>
       <label>Contact email for OpenAlex and Crossref (optional; gives faster service) <input id="sMail" type="email" value="${esc(cfg.contact_email || "")}"></label>
       <h2>Local model</h2>
       <p class="note">Claimscape's AI runs on a model you host (llama.cpp, llama-swap, vLLM or Ollama), so descriptions never go to a cloud service. Status: <b>${aiS.up ? "reachable" : "not reachable"}</b>${aiS.models && aiS.models.length ? ` · models: ${esc(aiS.models.join(", "))}` : ""}.</p>
@@ -848,7 +849,13 @@
   async function activityView() {
     show("vActivity");
     const v = $("vActivity");
-    if (API.mode !== "server") { v.innerHTML = `<h1>Activity</h1><p class="lede">Nothing has left this browser: without the server, Claimscape makes no outside requests.</p>`; return; }
+    if (API.mode !== "server") {
+      const led = await API.get("/api/ledger");
+      v.innerHTML = `<h1>Activity</h1>` + (led.length
+        ? `<p class="lede">Every request this page sent to a paper database, with exactly what was sent. Your cases never leave this browser.</p><div class="ledger tall">${led.map(l => `<div><b>${esc(new Date(l.at * 1000).toLocaleString())}</b> → ${esc(l.host)} · ${esc(l.what)}<br><span class="note">${esc(l.sent)}</span></div>`).join("")}</div>`
+        : `<p class="lede">Nothing has left this browser yet. Only a paper search sends anything: a few keywords per feature, listed here when it happens.</p>`);
+      return;
+    }
     const [led, aud] = await Promise.all([API.get("/api/ledger"), ME.role === "owner" ? API.get("/api/audit") : Promise.resolve([])]);
     v.innerHTML = `<h1>Activity</h1>
       <p class="lede">Every request that left your server, with exactly what was sent, and who did what in the workspace.</p>
